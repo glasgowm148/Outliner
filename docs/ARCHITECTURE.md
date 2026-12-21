@@ -4,7 +4,7 @@
 
 Outliner uses a local-first UI model backed by server persistence:
 
-- The browser paints immediately from a scoped `localStorage` bootstrap cache.
+- Signing in or registering keeps the editor inactive until the first storage read finishes. An authenticated reload can still paint immediately from the per-user `localStorage` cache.
 - The authenticated SQLite snapshot hydrates the app after session verification.
 - Edits are sent as row/list operations through `/api/db/ops`.
 - Large operation batches fall back to full snapshot writes.

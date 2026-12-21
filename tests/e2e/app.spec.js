@@ -22,13 +22,17 @@ async function ensureAuthMode(page, mode) {
   }
 }
 
-async function registerViaUi(page, email) {
+async function submitRegistration(page, email) {
   await page.goto('/');
   await expect(page.locator('#authScreen')).toBeVisible();
   await ensureAuthMode(page, 'register');
   await page.locator('#authEmail').fill(email);
   await page.locator('#authPassword').fill(PASSWORD);
   await page.locator('#authSubmitBtn').click();
+}
+
+async function registerViaUi(page, email) {
+  await submitRegistration(page, email);
   await expect(page.locator('#authScreen')).toBeHidden();
 }
 
@@ -97,6 +101,34 @@ async function addCollapsedChild(page, parentText, childText) {
   await waitForOpsSave(page, () => page.locator('.row').filter({ hasText: parentText }).locator('[data-action="toggle-collapse"]').click());
   await expect(page.locator('.row').filter({ hasText: childText })).toHaveCount(0);
 }
+
+test('registration waits for the first list before accepting edits', async ({ page }) => {
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  await page.route('**/api/db', async route => {
+    started.resolve();
+    await resume.promise;
+    await route.continue();
+  }, { times: 1 });
+
+  try {
+    await submitRegistration(page, uniqueEmail('slow-first-list'));
+    await started.promise;
+    await expect(page.locator('#authScreen')).toBeVisible();
+    await expect(page.locator('#authSubmitBtn')).toHaveText('Loading lists…');
+    await expect(page.locator('main.app')).toHaveJSProperty('inert', true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.editor')).toHaveCount(0);
+  } finally {
+    resume.resolve();
+  }
+
+  await expect(page.locator('#authScreen')).toBeHidden();
+  await expect(page.locator('main.app')).toHaveJSProperty('inert', false);
+  await waitForOpsSave(page, () => editFirstRow(page, 'First saved row'));
+  await page.reload();
+  await expect(page.locator('.row').first()).toContainText('First saved row');
+});
 
 test('auth, row editing, and cross-list search work in the browser', async ({ page }) => {
   const ownerEmail = uniqueEmail('owner');

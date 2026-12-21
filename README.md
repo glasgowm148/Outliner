@@ -14,7 +14,7 @@ Sam changes the key collection time to 5.30 pm. You add the name of the person h
 
 [![Outliner showing the two versions and three ways to resolve the conflict](docs/assets/conflict.png)](https://glasgowm148.github.io/Outliner/conflict.html#recording)
 
-The [interactive replay](https://glasgowm148.github.io/Outliner/conflict.html) uses recorded results from a local server. See [how saves work](docs/ARCHITECTURE.md#data-storage) or [the two-editor test](tests/e2e/app.spec.js#L701-L745).
+The [interactive replay](https://glasgowm148.github.io/Outliner/conflict.html) uses recorded results from a local server. See [how saves work](docs/ARCHITECTURE.md#data-storage) or [the two-editor test](tests/e2e/app.spec.js#L733-L777).
 
 ## Quick Start
 
