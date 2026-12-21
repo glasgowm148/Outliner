@@ -1,95 +1,62 @@
-<h1 align="center">
-  <br>
-  🗂️
-  <br>
-  Outliner
-</h1>
+# Outliner
 
-<p align="center">
-  <strong>A keyboard-first outliner with sharing, public links, Markdown import/export, and SQLite persistence.</strong>
-</p>
+A self-hosted outline editor for shared notes. Paste a Markdown list, rearrange a branch with the keyboard and send someone a read-only link.
 
-<p align="center">
-  <img alt="Node.js 24.3+" src="https://img.shields.io/badge/Node.js-24.3%2B-5FA04E?logo=nodedotjs&logoColor=white">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d6a04f"></a>
-</p>
+[Try the editor](https://glasgowm148.github.io/Outliner/) · [Resolve an edit conflict](https://glasgowm148.github.io/Outliner/conflict.html) · [Run locally](#quick-start) · [Keyboard shortcuts](docs/USAGE.md#keyboard-shortcuts)
 
-<p align="center">
-  <a href="#quick-start">Quick Start</a>
-  ·
-  <a href="#features">Features</a>
-  ·
-  <a href="docs/USAGE.md">Usage</a>
-  ·
-  <a href="docs/DEPLOYMENT.md">Deployment</a>
-  ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a>
-</p>
+The demo opens a workshop plan without a sign-in. Double-click a row to edit it, press Tab to indent it or collapse a branch to hide its children. Reload to reset the list. [See the mobile view](docs/assets/mobile.png).
 
-Outliner is a small self-hosted outliner built with plain browser JavaScript and a Node + SQLite backend. It focuses on fast keyboard editing, portable Markdown/JSON exports, simple sharing, and local persistence you can back up.
+[![Library workshop outline with a nested reading list and colour-coded tasks](docs/assets/editor.png)](https://glasgowm148.github.io/Outliner/)
 
-<p align="center">
-  <img src="docs/assets/social-preview.png" alt="Outliner preview" width="720">
-</p>
+## When two people edit a list
 
-## Features
+Sam changes the key collection time to 5.30 pm. You add the name of the person holding the keys. Both edits affect the same row, so Outliner shows both versions. **Copy local below** keeps both lines. Edits to different rows can save independently.
 
-- Nested rows with indent, outdent, collapse, expand, branch move, colour, and multi-select
-- Fast keyboard editing with multiline row text
-- Inline Markdown rendering for headings, emphasis, quotes, links, lists, tables, bare URLs, and images
-- Multiple lists per account
-- Email/password authentication with isolated per-user data
-- Shared lists with `viewer` and `editor` collaborator roles
-- Read-only public links that do not require login
-- Current-list and all-list search with highlighted matches
-- Undo/redo for local row changes
-- Owner-only history, named checkpoints, restore previews, and revision restore
-- Markdown row export through a preview modal with copy/download actions
-- JSON backup import/export for the full database snapshot
+[![Outliner showing the two versions and three ways to resolve the conflict](docs/assets/conflict.png)](https://glasgowm148.github.io/Outliner/conflict.html)
+
+The [interactive replay](https://glasgowm148.github.io/Outliner/conflict.html) uses recorded results from a local server. See [how saves work](docs/ARCHITECTURE.md#data-storage) or [the two-editor test](tests/e2e/app.spec.js#L701-L745).
 
 ## Quick Start
 
-Requirements:
+From the repository root, run the app with Node.js 24.3 or later. The server uses Node’s built-in SQLite support. Only the browser tests need npm packages.
 
-- Node.js `24.3+`
-- npm
-
-```bash
-npm install
-npm start
+```sh
+node server.js
 ```
 
-Open [http://127.0.0.1:4310](http://127.0.0.1:4310), then create an account.
+Open [127.0.0.1:4310](http://127.0.0.1:4310), create a local account and paste this into an empty row.
+
+```markdown
+- Set up the room
+  - Collect keys at 5 pm
+  - Put out 12 chairs
+  - Check the projector
+```
+
+Collapse the first row to hide all three tasks. Expand it, create a named checkpoint, change the time and open the list history to preview the earlier version.
 
 On Ubuntu, `sudo ./setup.sh --domain outliner.example.com --email you@example.com` installs the app as a systemd service with Nginx, HTTPS, and daily SQLite backups.
 
+## More features
+
+Share a list with viewers or editors, or send a read-only public link. Search across lists, undo local changes, export a list as Markdown or back up the whole database as JSON.
+
 ## Docs
 
-- [Usage](docs/USAGE.md): scripts, import/export, shortcuts, settings, and troubleshooting.
-- [Deployment](docs/DEPLOYMENT.md): hosting requirements, Ubuntu systemd/Nginx setup, security notes, API, and auth model.
-- [Architecture](docs/ARCHITECTURE.md): storage flow, collaboration model, project layout, and current limits.
-- [Contributing](CONTRIBUTING.md): local workflow and pull request expectations.
-- [Security](SECURITY.md): vulnerability reporting and deployment baseline.
+- [Usage](docs/USAGE.md) covers shortcuts, settings and import/export.
+- [Deployment](docs/DEPLOYMENT.md) covers hosting, authentication and backups.
+- [Architecture](docs/ARCHITECTURE.md) explains storage, collaboration and current limits.
+- [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 
 ## Development
 
-Run the full suite:
-
-```bash
-npm test
-```
-
-Run all project checks:
-
-```bash
+```sh
+npm ci
+npx playwright install chromium
 npm run check
 ```
 
-If Playwright browsers are missing on a fresh machine:
-
-```bash
-npx playwright install
-```
+Build the [static demo](docs/ARCHITECTURE.md#static-demo) with `npm run build:demo`. Run `npm run screenshots` to capture the desktop and mobile views in `output/playwright/` using a disposable SQLite database.
 
 ## License
 

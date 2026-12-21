@@ -2141,7 +2141,7 @@ a:hover {
 
   .search-input {
     padding-left: 34px;
-    padding-right: 120px;
+    padding-right: 132px;
   }
 
   .search-icon {
@@ -2151,13 +2151,13 @@ a:hover {
   }
 
   .search-scope-select {
-    width: 78px;
+    width: 90px;
     padding-left: 8px;
     padding-right: 20px;
   }
 
   .search-clear-btn {
-    right: 88px;
+    right: 100px;
   }
 
   .save-status {

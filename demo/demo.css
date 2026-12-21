@@ -1,0 +1,11 @@
+/* Host-only controls stay out of the sandbox. */
+#authScreen, #openStatsBtn, #menuLogoutBtn, #shareListBtn, #historyListBtn,
+#settingsMenu .toolbar-menu-section, #settingsMenu .toolbar-menu-divider,
+.settings-section:has(#importBackupBtn){display:none!important}
+.demo-nav{padding:14px max(20px, calc((100% - 1112px)/2)); background:#153f34; color:#fff;
+  display:flex; gap:10px 24px; flex-wrap:wrap; align-items:center; font-size:14px; line-height:1.5}
+.demo-nav strong{font:600 22px Georgia,serif}
+.demo-nav span{flex:1 1 320px;color:#e0eee6}
+.demo-nav a{color:#fff;text-decoration:underline;text-underline-offset:4px;font-weight:600}
+.demo-nav a:focus-visible{outline:2px solid #ffd98c;outline-offset:4px}
+@media(max-width:680px){.demo-nav{padding:14px 16px;gap:8px 15px}.demo-nav span{order:3;flex-basis:100%}}

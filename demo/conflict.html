@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outliner · Editing a shared list</title>
+<style>
+:root{--ink:#182e29;--pine:#145744;--grey:#53635d;--rule:#d6ddd4;--cream:#f6f6f0;--green:#dff1df;--purple:#584083;--lilac:#f1ebfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main,header,footer{width:min(1070px,92%);margin:auto}
+header,footer,.line,.logo,.bar,.by{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+header,footer{padding:20px 0}header{border-bottom:1px solid var(--rule)}
+.logo{gap:10px;font:700 25px Georgia,serif;letter-spacing:-.7px}
+.logo svg{width:34px;height:34px}
+a{color:var(--pine);text-underline-offset:4px;font-size:14px;font-weight:600}
+a:hover{color:#803531}
+.intro{padding:clamp(26px,4.3vw,55px) 0 24px}
+h1{font:normal clamp(34px,4.6vw,58px)/1.04 Georgia,serif;letter-spacing:-.043em;margin:0 0 12px;text-wrap:balance}
+p{margin:0;color:var(--grey)}
+.intro p{font-size:clamp(16px,1.55vw,19px);max-width:64ch}
+.bar{gap:6px;margin-bottom:18px}
+.mode{background:#e6ebe3;border-radius:12px;display:inline-flex;padding:4px;gap:2px}
+button{font:600 14px/1.3 system-ui,sans-serif;cursor:pointer;color:var(--ink);padding:12px 14px;border-radius:8px;background:#fff;border:1px solid #bbc9be}
+button:hover{box-shadow:0 2px 6px #132c2420;border-color:var(--pine)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #97611a;outline-offset:3px}
+.mode button{border:0;background:transparent;padding:9px 14px;color:var(--grey)}
+.mode button[aria-pressed=true]{background:#fff;color:var(--pine);box-shadow:0 1px 3px #132c2420}
+small,.caption,footer{color:var(--grey);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
+.panel{padding:clamp(16px,2.2vw,26px);border-radius:17px;background:white;border:1px solid var(--rule);box-shadow:0 6px 14px #17302204;min-width:0}
+h2{font-size:19px;margin:0;letter-spacing:-.55px;line-height:1.35}
+.version{padding:12px 17px;border-radius:11px;margin-top:14px;background:#eef6ee}
+.version.you{background:var(--lilac)}
+.version p{font-weight:560;color:var(--ink);font-size:17px;margin-top:5px}
+.by{color:var(--pine);font-size:13px;font-weight:700;gap:6px}
+.you .by{color:var(--purple)}
+.by small{font-weight:450}
+.choices{display:flex;gap:7px;flex-wrap:wrap;margin-top:21px}
+.choices button{flex:1 0 auto;font-size:13px;padding:12px 10px}
+.choices button:first-child{background:var(--pine);color:#fff;border-color:var(--pine)}
+.choices button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+#prompt{font-size:14px;margin-top:12px}
+.pill{font-weight:650;font-size:12px;color:#855112;background:#fff0d4;padding:5px 11px;border-radius:99px}
+.pill.done{color:var(--pine);background:var(--green)}
+#outline{margin-top:18px;padding-top:9px;border-top:1px solid #e9ece5;min-height:185px}
+.row{padding:6px 8px;border-radius:6px;margin-top:3px;font-size:16px;display:flex;align-items:baseline;gap:11px}
+.row:before{content:"";display:inline-block;width:6px;height:6px;flex:0 0 6px;border-radius:100%;background:#87958a;position:relative;top:-3px}
+.row.root{font-weight:650}
+.root:before{content:"⌄";top:-2px;width:auto;height:auto;border-radius:0;background:none}
+.child{margin-left:20px}
+.sam{background:var(--green)}.me{background:var(--lilac)}
+.sam:before{background:var(--pine)}.me:before{background:var(--purple)}
+#result{font-size:15px;color:var(--ink);margin:14px 0 9px}
+.links{display:flex;gap:20px;flex-wrap:wrap}
+.plain{color:var(--pine);font-size:13px;background:none;padding:4px 0;border:0;text-decoration:underline;text-underline-offset:4px}
+.plain:hover{box-shadow:none}
+details{margin:22px 0 6px;padding:14px 4px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:14px}
+summary{font-weight:650;cursor:pointer}
+details p{max-width:85ch;margin:12px 0}
+[hidden]{display:none!important}
+@media(max-width:830px){.grid{grid-template-columns:1fr;gap:12px}.intro{padding-top:28px}.bar{align-items:flex-start;flex-direction:column}.version{margin-top:9px;padding:9px 14px}.choices{margin-top:15px}#outline{min-height:0}.logo{font-size:23px}header{padding:14px 0}.row{font-size:15px}.child{margin-left:12px}.mode button{padding:9px 12px}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo"><svg aria-hidden="true" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#145744"/><path d="M14 10h13M19 18h8M19 26h8M9 10h.1M14 18h.1M14 26h.1" stroke="#eff8da" stroke-linecap="round" stroke-width="2.8"/></svg>Outliner</div>
+<a href="./">← Try the editor</a>
+</header>
+<main>
+<div class="intro">
+<h1 id="title">What if we edit the same row?</h1>
+<p id="intro">You and Sam are planning a library workshop. Sam changed the collection time. You added Jo’s name.</p>
+</div>
+<div class="bar">
+<div class="mode" role="group" aria-label="Choose an editing scenario">
+<button id="same" aria-pressed="true">Same row</button>
+<button id="different" aria-pressed="false">Different rows</button>
+</div>
+<small>Interactive replay · Fictional accounts · Runs offline</small>
+</div>
+<section class="grid" aria-label="Try editing a shared outline">
+<div class="panel">
+<h2 id="question">Which version should the list keep?</h2>
+<div class="version"><div class="by">Sam <small>Saved first</small></div><p id="sam"></p></div>
+<div class="version you"><div class="by">You <small id="yourNote">Local edit</small></div><p id="you"></p></div>
+<div class="choices" id="options" role="group" aria-label="Resolve row conflict">
+<button data-choice="copy-local">Copy local below</button>
+<button data-choice="keep-remote">Keep remote</button>
+<button data-choice="overwrite">Overwrite remote</button>
+</div>
+<p id="prompt"></p>
+</div>
+<div class="panel">
+<div class="line"><h2>Library workshop</h2><span id="badge" class="pill"></span></div>
+<div aria-live="polite" aria-atomic="true">
+<div id="outline" role="list" aria-label="Shared outline"></div>
+<p id="result"></p>
+</div>
+<div class="links"><button class="plain" id="restore">Restore checkpoint</button><button class="plain" id="again">Start again</button></div>
+</div>
+</section>
+<details><summary>How this was tested</summary>
+<p>These are recorded outcomes from a local Outliner server and a temporary SQLite database. This page uses a simplified view of the list. Every choice shows rows read back from the server after the corresponding operation. No account or live server is needed here.</p>
+<p>Outliner sends the revision it last saw for the row. When Sam has already changed that row, the server returns <code>409 ROW_CONFLICT</code>. The client reloads the latest list and applies your choice. An edit to a different row can still succeed. Restoring a named checkpoint as the owner recovers the original list.</p>
+<div class="links"><a href="https://github.com/glasgowm148/Outliner/blob/7886e7d32a33078976fd82706ca40e761f4f4884/public/app.js#L2095-L2192">Resolution logic ↗</a><a href="https://github.com/glasgowm148/Outliner/blob/7886e7d32a33078976fd82706ca40e761f4f4884/tests/e2e/app.spec.js#L701-L748">Two-editor test ↗</a></div>
+</details>
+<noscript>This replay needs JavaScript enabled. The two-editor test is linked above.</noscript>
+</main>
+<footer><span>Captured from Outliner commit 7886e7d</span><a href="https://github.com/glasgowm148/Outliner/blob/main/docs/ARCHITECTURE.md">Architecture notes ↗</a></footer>
+<script>
+const samples = {"copy-local":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"keep-remote":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"overwrite":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"different":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 18 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":200,"code":null,"saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 18 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]}};
+const find = id => document.getElementById(id);
+let mode='same', choice='';
+const description = {
+  'copy-local':'Both versions are saved. Your note sits directly below Sam’s.',
+  'keep-remote':'Sam’s time stays. Your unsaved version is discarded.',
+  'overwrite':'Your version replaces Sam’s. The time is back to 5 pm.',
+  'different':'Both edits were saved. No choice was needed because the edits were on different rows.'
+};
+function draw(restored=false){
+  const same=mode==='same', key=same?choice:'different', sample=samples[key || 'copy-local'];
+  const rows=restored?sample.restored:key?sample.saved:sample.first;
+  const mine=sample.local[same?1:2].text, theirs=sample.first[1].text;
+  find('title').textContent=same?'What if we edit the same row?':'What if we edit different rows?';
+  find('intro').textContent=same?'You and Sam are planning a library workshop. Sam changed the collection time. You added Jo’s name.':'Sam changed the key collection time. You updated the number of chairs in another row.';
+  find('question').textContent=same?'Which version should the list keep?':'Two edits to different rows';
+  find('sam').textContent=theirs; find('you').textContent=mine;
+  find('options').hidden=!same;
+  find('yourNote').textContent=same?'Local edit':'Saved second';
+  find('prompt').textContent=same?'Both edits started from “'+sample.before[1].text+'”. Try each choice.':'Both rows started from the same copy of the list. Outliner checks the revision of each row separately.';
+  find('badge').textContent=restored?'Restored':key?'Saved':'Conflict';
+  find('badge').className=key || restored?'pill done':'pill';
+  find('result').textContent=restored?'The list is back to the checkpoint taken before either edit.':key?description[key]:'Sam’s edit is on the server. Your local copy is waiting for a decision.';
+  find('restore').hidden=!key || restored;
+  find('again').hidden=!key&&!restored;
+  find('outline').replaceChildren();
+  for(const row of rows){
+    const li=document.createElement('div');
+    li.className='row '+(row.level?'child':'root')+(row.text===theirs?' sam':row.text===mine?' me':'');
+    li.setAttribute('role','listitem'); li.textContent=row.text; find('outline').append(li);
+  }
+  for(const id of ['same','different'])find(id).setAttribute('aria-pressed',String(id===mode));
+  for(const button of document.querySelectorAll('[data-choice]'))button.setAttribute('aria-pressed',String(!restored&&button.dataset.choice===key));
+}
+for(const id of ['same','different'])find(id).onclick=()=>{mode=id;choice='';draw()};
+for(const button of document.querySelectorAll('[data-choice]'))button.onclick=()=>{choice=button.dataset.choice;draw()};
+find('restore').onclick=()=>{draw(true);find('again').focus()};
+find('again').onclick=()=>{choice='';draw();find(mode).focus()};
+draw();
+</script>
+</body></html>

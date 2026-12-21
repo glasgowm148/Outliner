@@ -22,6 +22,12 @@ Editors can edit shared rows, rename the shared list, and leave the shared list.
 
 Collaboration is not real-time multiplayer. There are no live cursors, presence indicators, or CRDT merges.
 
+## Static demo
+
+`npm run build:demo` copies the editor, styles and parsing modules into `.tmp/demo/`. Serve that directory over HTTP. The demo uses the same row and list model as the self-hosted app. Its storage adapter starts with a fictional workshop plan, holds edits in memory and skips the bootstrap cache. Reloading resets the list. A content security policy blocks network connections from the editor.
+
+The separate conflict page replays recorded save and restore results from a local Outliner server. Run the self-hosted app to try sharing or concurrent editing with other accounts.
+
 ## Project Structure
 
 ```text
