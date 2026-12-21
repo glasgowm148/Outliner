@@ -64,6 +64,7 @@ const COLORS = {
 };
 
 const dom = {
+  app: document.querySelector('main.app'),
   searchInput: document.getElementById('searchInput'),
   searchClearBtn: document.getElementById('searchClearBtn'),
   titleInput: document.getElementById('title'),
@@ -756,14 +757,14 @@ async function initializeAuthenticatedSession(user) {
   authSessionVersion += 1;
   resetPersistQueue();
   state.publicView = { active: false, token: '', error: '' };
-  setAuthState({
-    status: 'authenticated',
-    pending: false,
-    error: '',
-    user
-  });
+  const sessionVersion = authSessionVersion;
+  // Keep a submitted sign-in form pending while the first list loads. On a
+  // reload there is no submitted form, so the cached list still paints at once.
+  setAuthState({ status: 'authenticated', error: '', user });
   loadBootstrapForCurrentUser();
   await initializeStorage();
+  if (sessionVersion !== authSessionVersion) return;
+  setAuthState({ pending: false });
   renderAll();
 }
 
@@ -1415,7 +1416,8 @@ function renderSearchPath(target, parts, query) {
 }
 
 function renderAuthScreen() {
-  const open = !isPublicMode() && state.auth.status === 'unauthenticated';
+  const open = !isPublicMode() && (state.auth.status === 'unauthenticated' || state.auth.pending);
+  dom.app.inert = open;
   dom.authScreen.hidden = !open;
 
   if (!open) return;
@@ -1428,6 +1430,7 @@ function renderAuthScreen() {
   dom.authSubmitBtn.textContent = state.auth.pending
     ? (registerMode ? 'Creating account…' : 'Signing in…')
     : (registerMode ? 'Create account' : 'Sign in');
+  if (isAuthenticated() && state.auth.pending) dom.authSubmitBtn.textContent = 'Loading lists…';
   dom.authSubmitBtn.disabled = state.auth.pending;
   dom.authEmail.disabled = state.auth.pending;
   dom.authPassword.disabled = state.auth.pending;
@@ -4109,7 +4112,7 @@ function moveFromEdit(step, extend = false) {
 }
 
 function onKeyDown(event) {
-  if (event.defaultPrevented) return;
+  if (event.defaultPrevented || state.auth.pending) return;
   if (!isAuthenticated() && !isPublicMode()) return;
   if (hasPublicViewError()) return;
 
