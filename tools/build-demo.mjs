@@ -11,6 +11,9 @@ await copyFile('public/storage.js', join(out, 'model.js'));
 for (const file of ['storage.js', 'notes.js', 'demo.css', 'conflict.html']) {
   await copyFile('demo/' + file, join(out, file));
 }
+for (const file of ['conflict.png', 'resolve.webm']) {
+  await copyFile('docs/assets/' + file, join(out, file));
+}
 const original = await readFile('public/index.html', 'utf8');
 const policy = "default-src 'none'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'";
 const page = original

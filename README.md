@@ -2,9 +2,9 @@
 
 A self-hosted outline editor for shared notes. Paste a Markdown list, rearrange a branch with the keyboard and send someone a read-only link.
 
-[Try the editor](https://glasgowm148.github.io/Outliner/) · [Resolve an edit conflict](https://glasgowm148.github.io/Outliner/conflict.html) · [Run locally](#quick-start) · [Keyboard shortcuts](docs/USAGE.md#keyboard-shortcuts)
+[Try the editor](https://glasgowm148.github.io/Outliner/) · [Resolve an edit conflict](https://glasgowm148.github.io/Outliner/conflict.html) · [Watch the demo (11s)](https://glasgowm148.github.io/Outliner/conflict.html#recording) · [Run locally](#quick-start)
 
-The demo opens a workshop plan without a sign-in. Double-click a row to edit it, press Tab to indent it or collapse a branch to hide its children. Reload to reset the list. [See the mobile view](docs/assets/mobile.png).
+The demo opens a workshop plan without a sign-in. Double-click a row to edit it, press Tab to indent it or collapse a branch to hide its children. Reload to reset the list. [Keyboard shortcuts](docs/USAGE.md#keyboard-shortcuts) · [Mobile view](docs/assets/mobile.png)
 
 [![Library workshop outline with a nested reading list and colour-coded tasks](docs/assets/editor.png)](https://glasgowm148.github.io/Outliner/)
 
@@ -12,7 +12,7 @@ The demo opens a workshop plan without a sign-in. Double-click a row to edit it,
 
 Sam changes the key collection time to 5.30 pm. You add the name of the person holding the keys. Both edits affect the same row, so Outliner shows both versions. **Copy local below** keeps both lines. Edits to different rows can save independently.
 
-[![Outliner showing the two versions and three ways to resolve the conflict](docs/assets/conflict.png)](https://glasgowm148.github.io/Outliner/conflict.html)
+[![Outliner showing the two versions and three ways to resolve the conflict](docs/assets/conflict.png)](https://glasgowm148.github.io/Outliner/conflict.html#recording)
 
 The [interactive replay](https://glasgowm148.github.io/Outliner/conflict.html) uses recorded results from a local server. See [how saves work](docs/ARCHITECTURE.md#data-storage) or [the two-editor test](tests/e2e/app.spec.js#L701-L745).
 
@@ -56,7 +56,7 @@ npx playwright install chromium
 npm run check
 ```
 
-Build the [static demo](docs/ARCHITECTURE.md#static-demo) with `npm run build:demo`. Run `npm run screenshots` to capture the desktop and mobile views in `output/playwright/` using a disposable SQLite database.
+Build the [static demo](docs/ARCHITECTURE.md#static-demo) with `npm run build:demo`. `npm run screenshots` uses a temporary SQLite database to record the conflict and capture desktop and mobile screenshots. The files go in `output/playwright/`.
 
 ## License
 

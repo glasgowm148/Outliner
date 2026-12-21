@@ -80,17 +80,41 @@ try {
     type: 'row-update', listId, position: 1, expectedRevision: row.revision,
     row: { ...row, text: 'Collect keys at 5.30 pm' }
   }] });
-  await original.dblclick();
-  await page.locator('.editor').fill('Collect keys from Jo at 5 pm');
-  await page.locator('#searchInput').click();
-  await page.locator('#conflictModal').waitFor();
-  await capture('conflict');
-  await page.locator('#conflictCopyLocalBtn').click();
-  await page.locator('#conflictModal').waitFor({ state: 'hidden' });
-  await page.locator('.row').filter({ hasText: 'Collect keys at 5.30 pm' }).waitFor();
-  await page.locator('.row').filter({ hasText: 'Collect keys from Jo at 5 pm' }).waitFor();
-  await page.mouse.move(1, 1);
-  await capture('resolved');
+  // Start after login so the footage contains only the fictional list.
+  await page.screencast.start({
+    path: join(output, 'resolve.webm'), size: { width: 1070, height: 724 }, quality: 95
+  });
+  try {
+    // Leave enough reading time in the silent clip. Locators still gate every action.
+    await delay(1300);
+    await original.dblclick();
+    const editor = page.locator('.editor');
+    await editor.waitFor();
+    await delay(600);
+    await editor.evaluate(input => {
+      const caret = 'Collect keys'.length;
+      input.setSelectionRange(caret, caret);
+    });
+    await editor.pressSequentially(' from Jo', { delay: 110 });
+    assert.equal(await editor.inputValue(), 'Collect keys from Jo at 5 pm');
+    await delay(850);
+    await page.locator('#searchInput').click();
+    await page.locator('#conflictModal').waitFor();
+    await capture('conflict');
+    await delay(2700);
+    const keepBoth = page.locator('#conflictCopyLocalBtn');
+    await keepBoth.hover();
+    await delay(950);
+    await keepBoth.click();
+    await page.locator('#conflictModal').waitFor({ state: 'hidden' });
+    await page.locator('.row').filter({ hasText: 'Collect keys at 5.30 pm' }).waitFor();
+    await page.locator('.row').filter({ hasText: 'Collect keys from Jo at 5 pm' }).waitFor();
+    await page.mouse.move(1, 1);
+    await capture('resolved');
+    await delay(3000);
+  } finally {
+    await page.screencast.stop();
+  }
 
   // Serve just the generated static files at a project subpath, with no backend.
   const blocked = [];
@@ -131,6 +155,10 @@ try {
   await page.getByText('Put out 18 chairs', { exact: true }).last().waitFor();
   await page.setViewportSize({ width: 390, height: 800 });
   await capture('replay-mobile');
+  const video = page.locator('#recording video');
+  await video.evaluate(element => { element.muted = true; return element.play(); });
+  await page.waitForFunction(() => document.querySelector('#recording video').currentTime > 0);
+  await video.evaluate(element => element.pause());
   assert.deepEqual(blocked, []);
   assert.deepEqual(issues, []);
 } finally {

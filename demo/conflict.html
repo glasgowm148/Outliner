@@ -57,6 +57,9 @@ h2{font-size:19px;margin:0;letter-spacing:-.55px;line-height:1.35}
 .plain:hover{box-shadow:none}
 details{margin:22px 0 6px;padding:14px 4px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:14px}
 summary{font-weight:650;cursor:pointer}
+#recording{margin-top:24px;scroll-margin-top:16px}
+#recording p{max-width:72ch;margin:8px 0 16px}
+#recording video{width:100%;height:auto;display:block;border:1px solid var(--rule);border-radius:10px;background:#f9f8f5}
 details p{max-width:85ch;margin:12px 0}
 [hidden]{display:none!important}
 @media(max-width:830px){.grid{grid-template-columns:1fr;gap:12px}.intro{padding-top:28px}.bar{align-items:flex-start;flex-direction:column}.version{margin-top:9px;padding:9px 14px}.choices{margin-top:15px}#outline{min-height:0}.logo{font-size:23px}header{padding:14px 0}.row{font-size:15px}.child{margin-left:12px}.mode button{padding:9px 12px}}
@@ -77,7 +80,7 @@ details p{max-width:85ch;margin:12px 0}
 <button id="same" aria-pressed="true">Same row</button>
 <button id="different" aria-pressed="false">Different rows</button>
 </div>
-<small>Interactive replay · Fictional accounts · Runs offline</small>
+<small>Interactive replay · Fictional accounts · <a href="#recording">Watch the editor</a></small>
 </div>
 <section class="grid" aria-label="Try editing a shared outline">
 <div class="panel">
@@ -100,6 +103,14 @@ details p{max-width:85ch;margin:12px 0}
 <div class="links"><button class="plain" id="restore">Restore checkpoint</button><button class="plain" id="again">Start again</button></div>
 </div>
 </section>
+<section class="panel" id="recording" aria-labelledby="video-title">
+<h2 id="video-title">Keeping both versions in Outliner</h2>
+<p id="video-description">In this 11-second recording, one editor adds Jo’s name while another changes the time to 5.30 pm. Choosing <strong>Copy local below</strong> puts the line with Jo’s name under the new collection time.</p>
+<video width="1070" height="724" controls playsinline preload="none" poster="conflict.png" aria-labelledby="video-title" aria-describedby="video-description">
+<source src="resolve.webm" type="video/webm">
+<a href="resolve.webm">Download the recording</a>
+</video>
+</section>
 <details><summary>How this was tested</summary>
 <p>These are recorded outcomes from a local Outliner server and a temporary SQLite database. This page uses a simplified view of the list. Every choice shows rows read back from the server after the corresponding operation. No account or live server is needed here.</p>
 <p>Outliner sends the revision it last saw for the row. When Sam has already changed that row, the server returns <code>409 ROW_CONFLICT</code>. The client reloads the latest list and applies your choice. An edit to a different row can still succeed. Restoring a named checkpoint as the owner recovers the original list.</p>
@@ -107,7 +118,7 @@ details p{max-width:85ch;margin:12px 0}
 </details>
 <noscript>This replay needs JavaScript enabled. The two-editor test is linked above.</noscript>
 </main>
-<footer><span>Captured from Outliner commit 7886e7d</span><a href="https://github.com/glasgowm148/Outliner/blob/main/docs/ARCHITECTURE.md">Architecture notes ↗</a></footer>
+<footer><span>Replay data from Outliner commit 7886e7d</span><a href="https://github.com/glasgowm148/Outliner/blob/main/docs/ARCHITECTURE.md">Architecture notes ↗</a></footer>
 <script>
 const samples = {"copy-local":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"keep-remote":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"overwrite":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":409,"code":"ROW_CONFLICT","saved":[{"text":"Set up the room","level":0},{"text":"Collect keys from Jo at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]},"different":{"before":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"local":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 18 chairs","level":1},{"text":"Check the projector","level":1}],"first":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}],"status":200,"code":null,"saved":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5.30 pm","level":1},{"text":"Put out 18 chairs","level":1},{"text":"Check the projector","level":1}],"restored":[{"text":"Set up the room","level":0},{"text":"Collect keys at 5 pm","level":1},{"text":"Put out 12 chairs","level":1},{"text":"Check the projector","level":1}]}};
 const find = id => document.getElementById(id);
