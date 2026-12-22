@@ -18,6 +18,7 @@ import {
   serializeDbBackup
 } from '../public/storage.js';
 import { renderMarkdown } from '../public/markdown.js';
+import { checkThirdSave } from './three-saves.mjs';
 import { parsePastedRows } from '../public/outline.js';
 
 const TRUSTED_REQUEST_HEADER = 'X-Outliner-Request';
@@ -190,7 +191,7 @@ function rowRowid(dbPath, rowId) {
   const stdout = [];
   const child = spawn(process.execPath, ['server.js'], {
     cwd: path.resolve(process.cwd()),
-    env: { ...process.env, PORT: '0', OUTLINER_DB_PATH: dbPath },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', OUTLINER_DB_PATH: dbPath },
     stdio: ['ignore', 'pipe', 'pipe']
   });
 
@@ -764,6 +765,7 @@ function rowRowid(dbPath, rowId) {
 
     const missingPublic = await fetch(`${baseUrl}/api/public/${encodeURIComponent(publicToken)}`);
     assert.equal(missingPublic.status, 404);
+    await checkThirdSave(baseUrl, requestJson);
   } finally {
     child.kill('SIGTERM');
     await delay(100);

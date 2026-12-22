@@ -52,6 +52,7 @@ const STATIC_FILES = new Map([
   ['/index.html', 'index.html'],
   ['/app.js', 'app.js'],
   ['/storage.js', 'storage.js'],
+  ['/sync.js', 'sync.js'],
   ['/outline.js', 'outline.js'],
   ['/markdown.js', 'markdown.js'],
   ['/styles.css', 'styles.css']
@@ -985,7 +986,7 @@ function saveDbOperationsToSqlite(userId, payload) {
         const list = getAccessibleList(operation.listId);
         assertCanEditAccessibleList(list, userId);
         const existingRow = selectRowSnapshotById.get(operation.rowId);
-        if (!existingRow) throw createHttpError(404, 'Row not found.');
+        if (!existingRow) throw createDeletedRowConflict(operation);
         if (existingRow.listId !== operation.listId) {
           throw createHttpError(409, 'Row id already exists in another list.');
         }
@@ -1026,7 +1027,7 @@ function saveDbOperationsToSqlite(userId, payload) {
         const list = getAccessibleList(operation.listId);
         assertCanEditAccessibleList(list, userId);
         const existingRow = selectRowSnapshotById.get(operation.row.id);
-        if (!existingRow) throw createHttpError(404, 'Row not found.');
+        if (!existingRow) throw createDeletedRowConflict(operation);
         if (existingRow.listId !== operation.listId) {
           throw createHttpError(409, 'Row id already exists in another list.');
         }
@@ -1124,6 +1125,21 @@ function createHttpError(statusCode, message, metadata = {}) {
   if (metadata.code) error.code = metadata.code;
   if (metadata.details) error.details = metadata.details;
   return error;
+}
+
+// A missing row on an accessible list is a resolvable conflict. The client
+// can drop the edit or create a new row without reviving the deleted id.
+function createDeletedRowConflict(operation) {
+  return createHttpError(409, 'This row was deleted before your save arrived.', {
+    code: 'ROW_CONFLICT',
+    details: {
+      listId: operation.listId,
+      rowId: operation.rowId ?? operation.row.id,
+      expectedRevision: operation.expectedRevision,
+      deleted: true,
+      serverRow: null
+    }
+  });
 }
 
 function createRowConflictError(message, existingRow, operation) {

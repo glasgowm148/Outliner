@@ -642,6 +642,18 @@ a:hover {
 
 .gutter.caret {
   cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  font: inherit;
+  color: var(--muted);
+}
+
+.gutter.caret:hover,
+.gutter.caret:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .gutter.empty {
@@ -773,6 +785,7 @@ a:hover {
   display: block;
 }
 
+.actions-btn:focus-visible,
 .row:hover .actions-btn,
 .row.focused .actions-btn,
 .actions-btn[aria-expanded="true"] {
@@ -2205,4 +2218,30 @@ a:hover {
   .stats-grid {
     grid-template-columns: 1fr;
   }
+}
+
+
+.save-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  font-size: .95rem;
+}
+
+.save-notice button {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 7px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

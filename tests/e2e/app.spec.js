@@ -674,14 +674,16 @@ test('concurrent edits to different rows merge without a conflict', async ({ pag
   const collaboratorPage = await collaboratorContext.newPage();
   await loginViaUi(collaboratorPage, collaboratorEmail);
 
-  await editRowByText(page, 'Row A', 'Owner row A');
-  await editRowByText(collaboratorPage, 'Row B', 'Collaborator row B');
+  await waitForOpsSave(page, () => editRowByText(page, 'Row A', 'Owner row A'));
+  await waitForOpsSave(collaboratorPage, () => editRowByText(collaboratorPage, 'Row B', 'Collaborator row B'));
+  await expect(collaboratorPage.locator('#refreshList')).toBeVisible();
+  await waitForOpsSave(collaboratorPage, () => editRowByText(collaboratorPage, 'Collaborator row B', 'Third save'));
   await expect(collaboratorPage.locator('#conflictModal')).toBeHidden();
 
   await page.reload();
   await expect(page.locator('#authScreen')).toBeHidden();
   await expect(page.locator('.row').filter({ hasText: 'Owner row A' })).toHaveCount(1);
-  await expect(page.locator('.row').filter({ hasText: 'Collaborator row B' })).toHaveCount(1);
+  await expect(page.locator('.row').filter({ hasText: 'Third save' })).toHaveCount(1);
   await collaboratorContext.close();
 });
 

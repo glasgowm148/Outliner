@@ -4,7 +4,7 @@ A self-hosted outline editor for shared notes. Paste a Markdown list, rearrange 
 
 [Try the editor](https://glasgowm148.github.io/Outliner/) · [Resolve an edit conflict](https://glasgowm148.github.io/Outliner/conflict.html) · [Watch the demo (11s)](https://glasgowm148.github.io/Outliner/conflict.html#recording) · [Run locally](#quick-start)
 
-The demo opens a workshop plan without a sign-in. Double-click a row to edit it, press Tab to indent it or collapse a branch to hide its children. Reload to reset the list. [Keyboard shortcuts](docs/USAGE.md#keyboard-shortcuts) · [Mobile view](docs/assets/mobile.png)
+The demo opens a workshop plan without a sign-in. Double-click a row or choose **Edit** in its menu. Press Tab on a selected row to indent it, or collapse a branch to hide its children. Reload to reset the list. [Keyboard shortcuts](docs/USAGE.md#keyboard-shortcuts) · [Mobile view](docs/assets/mobile.png)
 
 [![Library workshop outline with a nested reading list and colour-coded tasks](docs/assets/editor.png)](https://glasgowm148.github.io/Outliner/)
 
@@ -14,7 +14,7 @@ Sam changes the key collection time to 5.30 pm. You add the name of the person h
 
 [![Outliner showing the two versions and three ways to resolve the conflict](docs/assets/conflict.png)](https://glasgowm148.github.io/Outliner/conflict.html#recording)
 
-The [interactive replay](https://glasgowm148.github.io/Outliner/conflict.html) uses recorded results from a local server. See [how saves work](docs/ARCHITECTURE.md#data-storage) or [the two-editor test](tests/e2e/app.spec.js#L733-L777).
+What if you change the chair count twice while your screen still shows Sam’s old time? [The third save](docs/THREE-SAVES.md) walks through a bug that only appeared after both edits had succeeded. Run [the two-session test](tests/three-saves.mjs) with `npm run test:smoke` or choose **Different rows** in the local [interactive replay](demo/conflict.html).
 
 ## Quick Start
 

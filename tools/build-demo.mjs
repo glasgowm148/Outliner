@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path';
 
 const out = resolve('.tmp/demo');
 await mkdir(out, { recursive: true });
-for (const file of ['app.js', 'styles.css', 'markdown.js', 'outline.js']) {
+for (const file of ['app.js', 'sync.js', 'styles.css', 'markdown.js', 'outline.js']) {
   await copyFile('public/' + file, join(out, file));
 }
 await copyFile('public/storage.js', join(out, 'model.js'));
@@ -23,10 +23,16 @@ const page = original
   .replace('<title>Outliner</title>', '<title>Try Outliner</title>\n  <link rel="stylesheet" href="./demo.css">')
   .replace('<body>', `<body>
   <nav aria-label="Demo" class="demo-nav">
-    <strong>Outliner</strong>
-    <span>Double-click a row to edit. Press Tab to indent. Reload to reset this example.</span>
-    <a href="conflict.html">Try a conflict</a>
-    <a href="https://github.com/glasgowm148/Outliner">GitHub ↗</a>
+    <div class="demo-primary">
+      <strong><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#f7eee0"/><path d="M7 7h14M12 14h9M12 21h9M7 12v9" stroke="#205844" stroke-width="2" stroke-linecap="round"/></svg> Outliner</strong>
+      <span class="demo-label">Try the editor</span>
+      <a href="conflict.html">Try a conflict</a>
+      <a href="https://github.com/glasgowm148/Outliner">GitHub ↗</a>
+    </div>
+    <div class="demo-help">
+      <span>Double-click a row or choose <b>Edit</b> in its menu. Select a row and press <kbd>Tab</kbd> to indent.</span>
+      <span>Edits reset on reload.</span>
+    </div>
   </nav>`);
 if (!page.includes('src="./app.js"') || !page.includes('class="demo-nav"') || !page.includes(policy)) {
   throw new Error('The editor template changed. Check the demo layout before publishing.');

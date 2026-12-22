@@ -32,7 +32,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check:syntax": "node --check src/server.cjs && node --check public/app.js && node --check public/storage.js && node --check public/markdown.js && node --check public/outline.js && node --check tests/hygiene.mjs",
+    "check:syntax": "node --check src/server.cjs && node --check public/app.js && node --check public/storage.js && node --check public/sync.js && node --check public/markdown.js && node --check public/outline.js && node --check tests/hygiene.mjs",
     "check:hygiene": "node tests/hygiene.mjs",
     "check": "npm run check:syntax && npm test && npm audit --omit=dev && npm run check:hygiene",
     "clean": "rm -rf .tmp playwright-report test-results coverage .nyc_output",

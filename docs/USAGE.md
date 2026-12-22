@@ -48,6 +48,15 @@ If Playwright browsers are not installed yet:
 npx playwright install
 ```
 
+## When a save fails
+
+- **Retry save** checks whether the last request reached the server before sending it again. If the browser reports no local backup, keep the tab open. Export a JSON backup from settings before leaving.
+- **Reload lists** appears when another editor changed the list. Finish your current edit first. Reloading clears local undo history.
+- **Keep remote** accepts the displayed row. **Copy local below** keeps your version after its children. **Overwrite remote** retries your edit against the version shown. A second conflict needs a separate choice.
+- If an older draft has no saved base, download it and check the copy before discarding the draft. Compare it with the server version before importing a backup.
+
+If someone already deleted a row you edited, choose **Keep deleted** to accept the deletion or **Save as a new row** to keep your text with a fresh ID.
+
 ## Import And Export
 
 Outliner supports two structural paste/import formats:
@@ -79,7 +88,7 @@ Row markdown export opens a preview modal with copy and download actions. Full J
 
 | Action | Shortcut |
 | --- | --- |
-| Edit selected row | `ee` or double-click |
+| Edit selected row | `ee`, double-click or choose **Edit** in the row menu |
 | Add row below current subtree | `Enter` |
 | New line inside row | `Shift + Enter` |
 | Bold / italic / link selected row text | `Cmd/Ctrl + B` / `Cmd/Ctrl + I` / `Cmd/Ctrl + K` |
