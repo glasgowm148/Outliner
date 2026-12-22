@@ -3,7 +3,7 @@ import { cloneDb, createRow, normalizeDbObject } from './model.js';
 import { items } from './notes.js';
 
 export {
-  DEFAULT_LIST_NAME, buildDbOperations, changeSetTouchesCollaborativeList,
+  DEFAULT_LIST_NAME, buildDbOperations, changesAlreadySaved, changeSetTouchesCollaborativeList,
   cloneDb, createDefaultDb, createId, createRow, normalizeDbObject,
   normalizeListName, normalizeText, parseDbBackupText, serializeDbBackup
 } from './model.js';
@@ -28,6 +28,7 @@ export async function writeStoredDb(snapshot) {
 }
 export const writeStoredDbOps = (_before, after) => writeStoredDb(after);
 
+export const readBootstrapState = () => ({ db: null, base: null, pending: false });
 const noCache = () => false;
 export {
   noCache as clearBootstrapDb, noCache as loadBootstrapDb, noCache as isBootstrapDbDirty,

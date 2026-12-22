@@ -284,3 +284,30 @@ export function mergeParsedRowsIntoContext(editingIndex, parsedRows, allRows, he
 
   return mergedRows.length ? mergedRows : null;
 }
+
+// Stack entries are row indexes on the current path. Each index is pushed,
+// popped and marked at most once, even when every row matches. Matches under
+// a collapsed branch show its header. The active editor always stays visible.
+export function visibleSearchMeta(array, start, end, baseLevel, query, editing = null) {
+  const path = [];
+  const included = new Set();
+  let collapsed = -1;
+  for (let i = start; i < end; i++) {
+    const row = array[i];
+    while (path.length && array[path.at(-1)].level >= row.level) path.pop();
+    if (collapsed >= path.length) collapsed = -1;
+    path.push(i);
+    if (collapsed < 0 && row.collapsed) collapsed = path.length - 1;
+
+    const active = row.id === editing;
+    if (!active && !normalizeText(row.text).toLowerCase().includes(query)) continue;
+    const last = !active && collapsed >= 0 ? collapsed : path.length - 1;
+    for (let j = last; j >= 0 && !included.has(path[j]); j--) included.add(path[j]);
+  }
+
+  const visible = [];
+  for (let i = start; i < end; i++) {
+    if (included.has(i)) visible.push({ row: array[i], index: i, displayLevel: array[i].level - baseLevel });
+  }
+  return visible;
+}

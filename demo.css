@@ -2,10 +2,28 @@
 #authScreen, #openStatsBtn, #menuLogoutBtn, #shareListBtn, #historyListBtn,
 #settingsMenu .toolbar-menu-section, #settingsMenu .toolbar-menu-divider,
 .settings-section:has(#importBackupBtn){display:none!important}
-.demo-nav{padding:14px max(20px, calc((100% - 1112px)/2)); background:#153f34; color:#fff;
-  display:flex; gap:10px 24px; flex-wrap:wrap; align-items:center; font-size:14px; line-height:1.5}
-.demo-nav strong{font:600 22px Georgia,serif}
-.demo-nav span{flex:1 1 320px;color:#e0eee6}
-.demo-nav a{color:#fff;text-decoration:underline;text-underline-offset:4px;font-weight:600}
-.demo-nav a:focus-visible{outline:2px solid #ffd98c;outline-offset:4px}
-@media(max-width:680px){.demo-nav{padding:14px 16px;gap:8px 15px}.demo-nav span{order:3;flex-basis:100%}}
+
+.demo-nav { background: #153f34; color: #fff; font-size: 14px; line-height: 1.45; }
+.demo-primary, .demo-help {
+  display: flex;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 14px max(24px, calc((100% - 1112px) / 2));
+}
+.demo-primary strong { display: inline-flex; align-items: center; gap: 10px; font: 600 23px Georgia, serif; }
+.demo-label { color: #c8e5d6; border-left: 1px solid #598072; padding-left: 22px; }
+.demo-nav a { color: inherit; text-underline-offset: 4px; font-weight: 600; }
+.demo-primary a:first-of-type { margin-left: auto; }
+.demo-primary a:hover { color: #ffe1a8; }
+.demo-nav a:focus-visible { outline: 2px solid #ffd98c; outline-offset: 4px; }
+.demo-help { color: #32493c; background: #eff4ec; border-bottom: 1px solid #d7e1d3; justify-content: space-between; padding-block: 10px; }
+.demo-help kbd { background: #fffdf8; border: 1px solid #c3cebf; border-bottom-width: 2px; padding: .08em .35em; border-radius: 4px; }
+@media (max-width: 720px) {
+  .demo-primary, .demo-help { padding: 10px 16px; gap: 5px 14px; font-size: 13px; }
+  .demo-primary strong { font-size: 20px; gap: 7px; }
+  .demo-label { display: none; }
+}
+@media (max-width: 355px) {
+  .demo-primary strong svg { display: none; }
+}

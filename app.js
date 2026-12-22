@@ -1,7 +1,7 @@
 import {
   DEFAULT_LIST_NAME,
   buildDbOperations,
-  changeSetTouchesCollaborativeList,
+  changesAlreadySaved,
   cloneDb,
   createListCheckpoint,
   createDefaultDb,
@@ -10,12 +10,10 @@ import {
   clearBootstrapDb,
   disablePublicListShare,
   enablePublicListShare,
-  loadBootstrapDb,
+  readBootstrapState,
   loginUser,
   leaveSharedList,
   logoutUser,
-  isBootstrapDbDirty,
-  markBootstrapDbDirty,
   migrateLegacyBootstrapDb,
   parseDbBackupText,
   normalizeDbObject,
@@ -36,14 +34,14 @@ import {
   writeStoredDb,
   writeStoredDbOps
 } from './storage.js';
+import { acknowledgeSave, hasRemoteChanges, resolveRow } from './sync.js';
 import { comparableRowLabel, renderMarkdown, rowLabel, slugify } from './markdown.js';
-import { matchOutlineLine, mergeParsedRowsIntoContext, parsePastedRows } from './outline.js';
+import { matchOutlineLine, mergeParsedRowsIntoContext, parsePastedRows, visibleSearchMeta } from './outline.js';
 
 const EDIT_SHORTCUT = 'ee';
 const KEY_CHAIN_RESET_MS = 500;
 const HISTORY_LIMIT = 200;
 const TITLE_PERSIST_DELAY_MS = 300;
-const SNAPSHOT_SAVE_OPERATION_THRESHOLD = 900;
 const NEW_LIST_SELECT_VALUE = '__outliner_new_list__';
 const MARKDOWN_FORMAT_SHORTCUTS = {
   b: { type: 'wrap', prefix: '**', suffix: '**', placeholder: 'bold text' },
@@ -150,6 +148,14 @@ const dom = {
   authTitle: document.getElementById('authTitle'),
   authBody: document.getElementById('authBody'),
   authStatusMessage: document.getElementById('authStatusMessage'),
+  recovery: document.getElementById('recovery'),
+  retryLoad: document.getElementById('retryLoad'),
+  downloadDraft: document.getElementById('downloadDraft'),
+  discardDraft: document.getElementById('discardDraft'),
+  saveNotice: document.getElementById('saveNotice'),
+  saveNoticeText: document.getElementById('saveNoticeText'),
+  retrySave: document.getElementById('retrySave'),
+  refreshList: document.getElementById('refreshList'),
   authForm: document.getElementById('authForm'),
   authEmail: document.getElementById('authEmail'),
   authPassword: document.getElementById('authPassword'),
@@ -236,7 +242,6 @@ let keyChainTimer = null;
 let saveStatusTimer = null;
 let persistQueue = Promise.resolve();
 let titlePersistTimer = null;
-let localChangeVersion = 0;
 let saveGeneration = 0;
 let authSessionVersion = 0;
 let persistedDb = null;
@@ -385,6 +390,15 @@ function renderSaveStatus() {
   const display = saveStatusDisplay();
   renderStatsSaveStatus(display);
 
+  const failed = state.saveStatus === 'error';
+  const refresh = state.remoteChanges && state.saveStatus === 'saved';
+  dom.saveNotice.hidden = !isAuthenticated() || (!failed && !refresh);
+  dom.retrySave.hidden = !failed;
+  dom.refreshList.hidden = !refresh;
+  dom.saveNoticeText.textContent = failed
+    ? (state.draftCached ? 'Changes are on this device. Try saving again.' : 'No local backup. Keep this tab open and try again.')
+    : refresh ? 'Your changes are saved. Other edits are available.' : '';
+
   const visible = isAuthenticated() && !isPublicMode() && state.saveStatusVisible;
   dom.saveStatus.hidden = !visible;
   if (!visible) return;
@@ -401,83 +415,66 @@ function renderSaveStatus() {
 // diff-based server writes so older local snapshots cannot race ahead of newer edits.
 function persistDb(options = {}) {
   if (!isAuthenticated()) return Promise.resolve();
-  const { keepalive = false, throwOnError = false } = options;
+  const { keepalive = false, throwOnError = false, recovered } = options;
+  const retry = options.retry || state.saveStatus === 'error';
   const snapshot = cloneDb(state.db);
   const userId = currentUserId();
-  const sessionVersion = authSessionVersion;
+  const context = captureAsyncUiContext();
   const generation = saveGeneration;
   let persistContext = null;
-  writeBootstrapDb(snapshot, userId);
-  markBootstrapDbDirty(userId, true);
+  state.draftCached = writeBootstrapDb(snapshot, userId, persistedDb);
   setSaveStatus('saving');
 
-  // Serialize writes and bind them to the session that scheduled them so a
-  // delayed save cannot land in the next account after logout/login. Build the
-  // diff at execution time so rapid edits rebase on saves that just completed.
-  const operation = persistQueue
-    .catch(() => {})
-    .then(() => {
-      if (
-        sessionVersion !== authSessionVersion
-        || !isAuthenticated()
-        || currentUserId() !== userId
-      ) {
-        return;
-      }
+  // Recompute once when this save reaches the front of the queue. A full
+  // snapshot is only safe on initial creation, never as a bulk-edit shortcut.
+  const operation = persistQueue.then(async () => {
+    if (!isAsyncUiContextActive(context)) return;
+    const baseline = persistedDb;
+    const changeSet = baseline ? buildDbOperations(baseline, snapshot) : null;
+    persistContext = { baseline, snapshot, changeSet };
+    const current = recovered ?? (retry && !keepalive ? await readStoredDb() : null);
+    if (!isAsyncUiContextActive(context)) return;
+    let result = current;
+    if (!changeSet || !changesAlreadySaved(current, changeSet)) {
+      result = baseline
+        ? await writeStoredDbOps(baseline, snapshot, { keepalive, changeSet })
+        : await writeStoredDb(snapshot, { keepalive });
+    }
+    if (!isAsyncUiContextActive(context)) return;
 
-      const baseline = persistedDb ? cloneDb(persistedDb) : null;
-      const changeSet = baseline
-        ? buildDbOperations(baseline, snapshot)
-        : { currentId: snapshot.currentId, operations: [] };
-      persistContext = { baseline, snapshot, changeSet };
-      const hasCollaborativeListWrites = baseline && changeSetTouchesCollaborativeList(baseline, snapshot, changeSet);
-      const write = !baseline || (changeSet.operations.length > SNAPSHOT_SAVE_OPERATION_THRESHOLD && !hasCollaborativeListWrites)
-        ? writeStoredDb(snapshot, { keepalive })
-        : writeStoredDbOps(baseline, snapshot, { keepalive });
-
-      return write.then((result) => {
-        const savedDb = result ? normalizeDbObject(result) : normalizeDbObject(snapshot);
-        setPersistedDb(savedDb);
-        if (generation === saveGeneration) {
-          writeBootstrapDb(savedDb, userId);
-          markBootstrapDbDirty(userId, false);
-          setSaveStatus('saved');
-        }
-        return savedDb;
-      });
-    })
-    .catch((error) => {
-      if (persistContext && typeof error === 'object' && error) {
-        error.persistContext = persistContext;
-      }
-      throw error;
-    });
+    const saved = normalizeDbObject(result);
+    persistedDb = acknowledgeSave(baseline, snapshot, saved, changeSet);
+    if (generation === saveGeneration) {
+      const hasReply = !baseline || changeSet.operations.length || baseline.currentId !== snapshot.currentId;
+      if (hasReply) state.remoteChanges = hasRemoteChanges(persistedDb, saved);
+      writeBootstrapDb(saved, userId);
+      setSaveStatus('saved');
+    } else {
+      // Another local edit was queued before this acknowledgement arrived.
+      state.draftCached = writeBootstrapDb(state.db, userId, persistedDb);
+    }
+    return saved;
+  });
 
   persistQueue = operation.catch((error) => {
-    if (
-      sessionVersion !== authSessionVersion
-      || currentUserId() !== userId
-      || generation !== saveGeneration
-    ) {
-      return;
-    }
+    if (!isAsyncUiContextActive(context) || generation !== saveGeneration) return;
     if (error?.status === 401) {
       handleAuthLoss();
       return;
     }
     if (error?.code === 'ROW_CONFLICT') {
-      openConflictModal(error, error.persistContext || { snapshot });
+      setSaveStatus('error');
+      openConflictModal(error, persistContext);
       return;
     }
     setSaveStatus('error');
-    console.warn('SQLite backend persist failed, using bootstrap cache only.', error);
+    console.warn('SQLite backend persist failed.', error);
   });
 
   return throwOnError ? operation : persistQueue;
 }
 
 function markDbChanged() {
-  localChangeVersion += 1;
   saveGeneration += 1;
   setSaveStatus('unsaved');
 }
@@ -509,7 +506,7 @@ function saveDb(options = {}) {
   clearTitlePersistTimer();
   if (recordHistory) pushHistorySnapshot();
   markDbChanged();
-  const persist = persistDb({ keepalive, throwOnError });
+  const persist = persistDb({ keepalive, throwOnError, retry: options.retry });
   renderUndoButton();
   return persist;
 }
@@ -589,70 +586,32 @@ function redoChange() {
   applyHistorySnapshot(snapshot);
 }
 
-// Boot from localStorage immediately, then hydrate from SQLite unless something
-// changed locally while that async read was in flight.
-async function initializeStorage() {
-  const startVersion = localChangeVersion;
-  const startAuthVersion = authSessionVersion;
-  const startUserId = currentUserId();
-  const hasUnsyncedBootstrap = isBootstrapDbDirty(startUserId);
-
+// Keep the editor inert until the first read succeeds. A failed GET does
+// not mean an empty account, and the starter outline is never a recovery draft.
+async function initializeStorage(cache) {
+  const context = captureAsyncUiContext();
   try {
-    const storedDb = await readStoredDb();
-    if (
-      startAuthVersion !== authSessionVersion
-      || !isAuthenticated()
-      || currentUserId() !== startUserId
-    ) {
+    const stored = await readStoredDb();
+    if (!isAsyncUiContextActive(context)) return;
+    if (cache.pending) {
+      if (!stored || !cache.db || !cache.base) {
+        setAuthState({ status: 'recovery', error: 'This draft has no matching save history. Download a copy before opening the server version.' });
+        return;
+      }
+      setPersistedDb(cache.base);
+      const saved = await persistDb({ recovered: stored });
+      if (saved && isAsyncUiContextActive(context)) replaceCurrentDb(saved);
       return;
     }
-
-    if (!storedDb) {
-      writeBootstrapDb(state.db, startUserId);
-      markBootstrapDbDirty(startUserId, true);
-      setSaveStatus('unsaved');
+    if (!stored) {
       await persistDb();
       return;
     }
-
-    if (hasUnsyncedBootstrap) {
-      setPersistedDb(storedDb);
-      setSaveStatus('unsaved');
-      await persistDb();
-      return;
-    }
-
-    if (localChangeVersion !== startVersion) {
-      writeBootstrapDb(state.db, currentUserId());
-      return;
-    }
-
-    // Only replace the optimistic bootstrap snapshot if nothing local changed
-    // while the authenticated read was in flight.
-    const normalizedStoredDb = normalizeDbObject(storedDb);
-    if (JSON.stringify(normalizedStoredDb) !== JSON.stringify(state.db)) {
-      state.db = normalizedStoredDb;
-      setPersistedDb(normalizedStoredDb);
-      clearEditState();
-      state.menuRow = null;
-      ensureSelection();
-      renderAll();
-    }
-
-    writeBootstrapDb(normalizedStoredDb, currentUserId());
-    markBootstrapDbDirty(currentUserId(), false);
-    setPersistedDb(normalizedStoredDb);
-    resetHistory();
+    replaceCurrentDb(stored);
   } catch (error) {
-    if (error?.status === 401) {
-      handleAuthLoss();
-      return;
-    }
-    if (isAuthenticated() && currentUserId() === startUserId) {
-      markBootstrapDbDirty(startUserId, true);
-      setSaveStatus('error');
-    }
-    console.warn('SQLite backend unavailable, continuing with bootstrap cache.', error);
+    if (!isAsyncUiContextActive(context)) return;
+    if (error?.status === 401) return handleAuthLoss();
+    setAuthState({ status: 'unavailable', error: 'Could not load your lists. Check the connection and try again.' });
   }
 }
 
@@ -679,6 +638,8 @@ function resetUiStateForSession() {
   state.searchResultsOpen = false;
   state.searchResultIndex = 0;
   state.saveStatus = 'saved';
+  state.remoteChanges = false;
+  state.draftCached = false;
   state.saveStatusVisible = false;
   state.statsModal = { open: false, loading: false, error: '', data: null };
   state.settingsModalOpen = false;
@@ -723,13 +684,14 @@ function activatePublicView(list, token) {
 function loadBootstrapForCurrentUser() {
   state.publicView = { active: false, token: '', error: '' };
   migrateLegacyBootstrapDb(currentUserId());
-  state.db = normalizeDbObject(loadBootstrapDb(currentUserId()));
+  const cache = readBootstrapState(currentUserId());
+  state.db = normalizeDbObject(cache.db);
   setPersistedDb(null);
-  writeBootstrapDb(state.db, currentUserId());
   resetUiStateForSession();
   ensureSelection();
   resetHistory();
   renderAll();
+  return cache;
 }
 
 function handleAuthLoss() {
@@ -758,11 +720,9 @@ async function initializeAuthenticatedSession(user) {
   resetPersistQueue();
   state.publicView = { active: false, token: '', error: '' };
   const sessionVersion = authSessionVersion;
-  // Keep a submitted sign-in form pending while the first list loads. On a
-  // reload there is no submitted form, so the cached list still paints at once.
-  setAuthState({ status: 'authenticated', error: '', user });
-  loadBootstrapForCurrentUser();
-  await initializeStorage();
+  setAuthState({ status: 'authenticated', pending: true, error: '', user });
+  const cache = loadBootstrapForCurrentUser();
+  await initializeStorage(cache);
   if (sessionVersion !== authSessionVersion) return;
   setAuthState({ pending: false });
   renderAll();
@@ -1096,7 +1056,7 @@ function visibleMeta(array = rows()) {
   const query = currentSearchFilterQuery();
 
   if (query) {
-    return visibleSearchMeta(array, start, end, baseLevel, query);
+    return visibleSearchMeta(array, start, end, baseLevel, query, state.editing);
   }
 
   return visibleCollapsedMeta(array, start, end, baseLevel);
@@ -1122,45 +1082,6 @@ function visibleCollapsedMeta(array, start, end, baseLevel) {
       hiddenLevels.push(displayLevel);
     }
   });
-
-  return visible;
-}
-
-function visibleSearchMeta(array, start, end, baseLevel, query) {
-  const included = new Set();
-
-  for (let i = start; i < end; i += 1) {
-    if (!rowMatchesSearch(array[i], query)) continue;
-
-    let visibleIndex = i;
-    let ancestor = parentIndex(i, array);
-    while (ancestor !== -1 && ancestor >= start) {
-      if (array[ancestor].collapsed) {
-        visibleIndex = ancestor;
-      }
-      ancestor = parentIndex(ancestor, array);
-    }
-
-    let current = visibleIndex;
-    while (current !== -1 && current >= start && current < end) {
-      included.add(current);
-      current = parentIndex(current, array);
-    }
-  }
-
-  if (state.editing) {
-    let editingIndex = rowIndex(state.editing, array);
-    while (editingIndex !== -1 && editingIndex >= start && editingIndex < end) {
-      included.add(editingIndex);
-      editingIndex = parentIndex(editingIndex, array);
-    }
-  }
-
-  const visible = [];
-  for (let i = start; i < end; i += 1) {
-    if (!included.has(i)) continue;
-    visible.push({ row: array[i], index: i, displayLevel: array[i].level - baseLevel });
-  }
 
   return visible;
 }
@@ -1416,12 +1337,26 @@ function renderSearchPath(target, parts, query) {
 }
 
 function renderAuthScreen() {
-  const open = !isPublicMode() && (state.auth.status === 'unauthenticated' || state.auth.pending);
-  dom.app.inert = open;
+  const blocked = ['recovery', 'unavailable'].includes(state.auth.status);
+  const open = !isPublicMode() && (blocked || !isAuthenticated() || state.auth.pending);
+  dom.app.inert = open || state.conflictModal.open;
   dom.authScreen.hidden = !open;
 
   if (!open) return;
 
+  dom.authForm.hidden = blocked;
+  dom.authToggleBtn.hidden = blocked;
+  dom.recovery.hidden = !blocked;
+  if (blocked) {
+    const recovery = state.auth.status === 'recovery';
+    dom.authTitle.textContent = recovery ? 'Review your local draft' : 'Lists unavailable';
+    dom.authBody.textContent = state.auth.error;
+    dom.authStatusMessage.hidden = true;
+    dom.downloadDraft.hidden = !readBootstrapState(currentUserId()).db;
+    dom.discardDraft.hidden = !recovery;
+    dom.retryLoad.focus();
+    return;
+  }
   const registerMode = state.auth.mode === 'register';
   dom.authTitle.textContent = registerMode ? 'Create your Outliner account' : 'Sign in to Outliner';
   dom.authBody.textContent = registerMode
@@ -1910,6 +1845,8 @@ function renderConflictModal() {
   const modalState = state.conflictModal;
   const conflict = modalState.conflict;
 
+  dom.app.inert = !dom.authScreen.hidden || modalState.open;
+  dom.conflictCloseBtn.disabled = modalState.busy;
   dom.conflictModal.hidden = !modalState.open;
   dom.conflictModal.setAttribute('aria-hidden', String(!modalState.open));
   renderModalBodyState();
@@ -1917,9 +1854,16 @@ function renderConflictModal() {
   if (!modalState.open || !conflict) return;
 
   const isDeleteConflict = !conflict.localRow;
-  dom.conflictTitle.textContent = isDeleteConflict
-    ? 'Your delete conflicts with a newer server edit.'
-    : 'This row changed remotely while you were editing it.';
+  if (conflict.deleted) {
+    dom.conflictTitle.textContent = isDeleteConflict ? 'You both deleted this row.' : 'Someone deleted the row you edited.';
+  } else {
+    dom.conflictTitle.textContent = isDeleteConflict
+      ? 'Your delete conflicts with a newer server edit.'
+      : 'This row changed remotely while you were editing it.';
+  }
+  dom.conflictKeepRemoteBtn.textContent = conflict.deleted ? 'Keep deleted' : 'Keep remote';
+  dom.conflictCopyLocalBtn.textContent = conflict.deleted ? 'Save as a new row' : 'Copy local below';
+  dom.conflictOverwriteBtn.hidden = Boolean(conflict.deleted);
   dom.conflictLocalText.textContent = conflictPreviewText(conflict.localRow, '(deleted locally)');
   dom.conflictServerText.textContent = conflictPreviewText(conflict.serverRow, '(missing on server)');
   dom.conflictStatus.hidden = !modalState.error;
@@ -1932,7 +1876,7 @@ function renderConflictModal() {
   dom.conflictOverwriteBtn.textContent = isDeleteConflict ? 'Apply my delete' : 'Overwrite remote';
 
   requestAnimationFrame(() => {
-    if (state.conflictModal.open) dom.conflictKeepRemoteBtn.focus();
+    if (state.conflictModal.open && !state.conflictModal.busy) dom.conflictKeepRemoteBtn.focus();
   });
 }
 
@@ -2021,6 +1965,7 @@ function closeHistoryModal() {
 }
 
 function closeConflictModal() {
+  if (state.conflictModal.busy) return;
   state.conflictModal = {
     open: false,
     busy: false,
@@ -2047,12 +1992,7 @@ function openConflictModal(error, context = {}) {
     : (conflictOperation?.row
       ? cloneDb(conflictOperation.row)
       : (localList?.rows.find((row) => row.id === rowId) || null));
-  const serverList = state.db.lists.find((list) => list.id === listId)
-    || baselineDb?.lists.find((list) => list.id === listId)
-    || null;
-  const serverRow = details.serverRow
-    ? cloneDb(details.serverRow)
-    : (serverList?.rows.find((row) => row.id === rowId) || null);
+  const serverRow = details.serverRow ? cloneDb(details.serverRow) : null;
 
   state.conflictModal = {
     open: true,
@@ -2072,139 +2012,28 @@ function openConflictModal(error, context = {}) {
   renderConflictModal();
 }
 
-function findListInDb(db, listId) {
-  return db.lists.find((list) => list.id === listId) || null;
-}
-
-function moveOwnedListToPosition(db, listId, position) {
-  const target = findListInDb(db, listId);
-  if (!target || target.isOwner === false) return;
-
-  const owned = db.lists.filter((list) => list.isOwner !== false && list.id !== listId);
-  const shared = db.lists.filter((list) => list.isOwner === false);
-  const insertAt = Math.max(0, Math.min(position, owned.length));
-  owned.splice(insertAt, 0, target);
-  db.lists = [...owned, ...shared];
-}
-
-function upsertRowAtPosition(list, row, position) {
-  if (!list) return;
-  const existingIndex = list.rows.findIndex((entry) => entry.id === row.id);
-  if (existingIndex !== -1) list.rows.splice(existingIndex, 1);
-  const insertAt = Math.max(0, Math.min(position, list.rows.length));
-  list.rows.splice(insertAt, 0, cloneDb(row));
-}
-
-function rebaseLocalChangesOntoRemote(remoteDb, conflict, strategy) {
-  const nextDb = normalizeDbObject(cloneDb(remoteDb));
-  const baseDb = conflict.baseDb ? normalizeDbObject(cloneDb(conflict.baseDb)) : (persistedDb ? normalizeDbObject(cloneDb(persistedDb)) : remoteDb);
-  const localDb = conflict.localDb ? normalizeDbObject(cloneDb(conflict.localDb)) : state.db;
-  const localChanges = buildDbOperations(baseDb, localDb);
-  const operations = localChanges.operations;
-
-  operations.forEach((operation) => {
-    if (operation.type === 'list-create') {
-      const localList = findListInDb(localDb, operation.list.id);
-      if (localList && !findListInDb(nextDb, operation.list.id)) {
-        nextDb.lists.push(cloneDb(localList));
-        moveOwnedListToPosition(nextDb, operation.list.id, operation.list.position);
-      }
-      return;
-    }
-
-    if (operation.type === 'list-update') {
-      const list = findListInDb(nextDb, operation.listId);
-      if (!list) return;
-      list.name = operation.name;
-      if (Number.isInteger(operation.position)) {
-        moveOwnedListToPosition(nextDb, operation.listId, operation.position);
-      }
-      return;
-    }
-
-    if (operation.type === 'list-delete') {
-      nextDb.lists = nextDb.lists.filter((list) => list.id !== operation.listId);
-      if (nextDb.currentId === operation.listId && nextDb.lists.length) {
-        nextDb.currentId = nextDb.lists[0].id;
-      }
-      return;
-    }
-
-    const list = findListInDb(nextDb, operation.listId);
-    const localList = findListInDb(localDb, operation.listId);
-    if (!list || !localList) return;
-    const isConflictRow = operation.listId === conflict.listId
-      && (operation.row?.id === conflict.rowId || operation.rowId === conflict.rowId);
-
-    if (operation.type === 'row-create') {
-      const localRow = localList.rows.find((row) => row.id === operation.row.id) || operation.row;
-      upsertRowAtPosition(list, localRow, operation.position);
-      return;
-    }
-
-    if (operation.type === 'row-delete') {
-      if (isConflictRow && strategy !== 'overwrite') return;
-      list.rows = list.rows.filter((row) => row.id !== operation.rowId);
-      return;
-    }
-
-    if (operation.type === 'row-update') {
-      if (isConflictRow) {
-        if (strategy === 'keep-remote') return;
-        if (strategy === 'copy-local') {
-          const localRow = localList.rows.find((row) => row.id === conflict.rowId);
-          if (!localRow) return;
-          const remoteIndex = list.rows.findIndex((row) => row.id === conflict.rowId);
-          const insertAt = remoteIndex === -1 ? list.rows.length : subtreeEnd(remoteIndex, list.rows);
-          const copiedRow = { ...cloneDb(localRow), id: createId(), revision: 0 };
-          list.rows.splice(insertAt, 0, copiedRow);
-          return;
-        }
-      }
-
-      const localRow = localList.rows.find((row) => row.id === operation.row.id) || operation.row;
-      upsertRowAtPosition(list, localRow, operation.position);
-    }
-  });
-
-  if (nextDb.lists.some((list) => list.id === localChanges.currentId)) {
-    nextDb.currentId = localChanges.currentId;
-  } else if (!nextDb.lists.some((list) => list.id === nextDb.currentId) && nextDb.lists.length) {
-    nextDb.currentId = nextDb.lists[0].id;
-  }
-
-  return nextDb;
-}
-
 async function resolveConflict(strategy) {
   const conflict = state.conflictModal.conflict;
   if (!conflict || state.conflictModal.busy) return;
-
+  const context = captureAsyncUiContext();
   state.conflictModal.busy = true;
   state.conflictModal.error = '';
   renderConflictModal();
 
   try {
-    const remoteDb = normalizeDbObject(await readStoredDb());
-    const rebasedDb = rebaseLocalChangesOntoRemote(remoteDb, conflict, strategy);
-    setPersistedDb(remoteDb);
-    replaceCurrentDb(rebasedDb, { resetHistoryState: false, syncPersistedSnapshot: false });
-    await saveDb({ recordHistory: false, throwOnError: true });
-    closeConflictModal();
+    const { base, local } = resolveRow(conflict, strategy);
+    setPersistedDb(base);
+    replaceCurrentDb(local, { syncPersistedSnapshot: false });
+    // The UI remains inert until the batch either succeeds, reports the next
+    // conflict, or exposes Retry save for a transport failure.
+    await saveDb({ recordHistory: false });
+    if (!isAsyncUiContextActive(context)) return;
     renderAll();
+    if (!state.conflictModal.open) {
+      (state.saveStatus === 'error' ? dom.retrySave : dom.searchInput).focus();
+    }
   } catch (error) {
-    if (error?.status === 401) {
-      handleAuthLoss();
-      return;
-    }
-    if (error?.code === 'ROW_CONFLICT') {
-      openConflictModal(error, {
-        baseline: conflict.baseDb,
-        snapshot: conflict.localDb,
-        changeSet: buildDbOperations(conflict.baseDb || remoteDb, conflict.localDb || state.db)
-      });
-      return;
-    }
+    if (!isAsyncUiContextActive(context)) return;
     state.conflictModal.busy = false;
     state.conflictModal.error = error.message || 'Could not resolve this conflict.';
     renderConflictModal();
@@ -2372,6 +2201,8 @@ function createRowElement({ row, index, displayLevel }) {
   const rowEl = document.createElement('div');
   rowEl.className = 'row';
   rowEl.dataset.id = row.id;
+  rowEl.setAttribute('role', 'listitem');
+  rowEl.setAttribute('aria-level', String(displayLevel + 1));
 
   if (state.selected.has(row.id)) rowEl.classList.add('selected');
   if (state.focused === row.id) rowEl.classList.add('focused');
@@ -2395,16 +2226,26 @@ function createRowElement({ row, index, displayLevel }) {
   return rowEl;
 }
 
+function accessibleRowName(row) {
+  const title = rowLabel(row.text).replace(/[*_~#`]/g, '').trim();
+  return (title || 'Untitled row').slice(0, 90);
+}
+
 function createGutter(row, index) {
-  const gutter = document.createElement('div');
+  const branch = hasChildren(index);
+  const gutter = document.createElement(branch ? 'button' : 'span');
   gutter.className = 'gutter';
 
-  if (hasChildren(index)) {
+  if (branch) {
+    gutter.type = 'button';
+    gutter.setAttribute('aria-label', (row.collapsed ? 'Expand ' : 'Collapse ') + accessibleRowName(row));
+    gutter.setAttribute('aria-expanded', String(!row.collapsed));
     gutter.classList.add('caret');
     gutter.dataset.action = 'toggle-collapse';
     gutter.textContent = row.collapsed ? '▸' : '▾';
   } else {
     gutter.classList.add('empty');
+    gutter.setAttribute('aria-hidden', 'true');
     gutter.textContent = '•';
   }
 
@@ -2417,6 +2258,7 @@ function createEditor(row) {
 
   const input = document.createElement('textarea');
   input.className = 'editor';
+  input.setAttribute('aria-label', 'Edit row');
   input.value = state.draft;
   input.rows = 1;
   input.spellcheck = false;
@@ -2457,7 +2299,7 @@ function createActionsWrap(row) {
   button.innerHTML = iconMarkup('menu');
   button.dataset.action = 'toggle-menu';
   button.setAttribute('aria-expanded', String(state.menuRow === row.id));
-  button.setAttribute('aria-label', 'Row options');
+  button.setAttribute('aria-label', 'Row options for ' + accessibleRowName(row));
   wrap.appendChild(button);
 
   if (state.menuRow === row.id) {
@@ -2468,6 +2310,7 @@ function createActionsWrap(row) {
     count.className = 'actions-menu-count';
     count.textContent = `${childCount} child row${childCount === 1 ? '' : 's'}`;
     menu.appendChild(count);
+    menu.appendChild(createMenuItem('Edit', 'edit-row'));
     menu.appendChild(createMenuItem('Focus', 'focus-row'));
     menu.appendChild(createMenuItem('Export Markdown', 'export-markdown'));
     menu.appendChild(createMenuItem('Delete', 'delete-row', { danger: true }));
@@ -2507,6 +2350,8 @@ function iconMarkup(name) {
           <circle cx="16" cy="10" r="1.5" fill="currentColor"></circle>
         </svg>
       `;
+    case 'edit-row':
+      return '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4l3 3M3 17l4-1L17 6l-3-3L4 13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
     case 'focus-row':
       return `
         <svg viewBox="0 0 20 20" focusable="false">
@@ -3412,7 +3257,8 @@ function replaceCurrentDb(nextDb, options = {}) {
   if (syncPersistedSnapshot) {
     setPersistedDb(state.db);
   }
-  if (isAuthenticated() && !isPublicMode()) {
+  if (syncPersistedSnapshot && isAuthenticated() && !isPublicMode()) {
+    state.remoteChanges = false;
     writeBootstrapDb(state.db, currentUserId());
   }
   clearEditState();
@@ -3786,6 +3632,20 @@ function pasteRowsFromText(editingId, text) {
 // Events
 
 function wireUi() {
+  dom.retryLoad.addEventListener('click', () => window.location.reload());
+  dom.downloadDraft.addEventListener('click', exportBackup);
+  dom.discardDraft.addEventListener('click', () => {
+    if (state.auth.status !== 'recovery') return;
+    if (!window.confirm('Discard the local draft and load the server version?')) return;
+    clearBootstrapDb(currentUserId());
+    window.location.reload();
+  });
+  dom.retrySave.addEventListener('click', () => {
+    if (state.saveStatus === 'error' && !state.conflictModal.open) saveDb({ recordHistory: false, retry: true });
+  });
+  dom.refreshList.addEventListener('click', () => {
+    if (state.saveStatus === 'saved' && !state.editing && titlePersistTimer === null) window.location.reload();
+  });
   dom.list.addEventListener('click', onListClick);
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('keydown', onKeyDown);
@@ -4013,7 +3873,15 @@ function onListClick(event) {
   if (actionTarget) {
     const rowEl = actionTarget.closest('.row');
     if (!rowEl) return;
-    handleRowAction(actionTarget.dataset.action, rowEl.dataset.id);
+    const action = actionTarget.dataset.action;
+    const id = rowEl.dataset.id;
+    handleRowAction(action, id);
+    if (event.detail === 0 && (action === 'toggle-collapse' || action === 'toggle-menu')) {
+      const updated = Array.from(dom.list.children).find(child => child.dataset.id === id);
+      const target = action === 'toggle-menu' && state.menuRow === id
+        ? '.actions-menu button' : '[data-action="' + action + '"]';
+      updated?.querySelector(target)?.focus({ preventScroll: true });
+    }
     return;
   }
 
@@ -4041,6 +3909,9 @@ function handleRowAction(action, rowId) {
       state.menuRow = state.menuRow === rowId ? null : rowId;
       renderRows();
       break;
+    case 'edit-row':
+      beginEdit(rowId);
+      break;
     case 'focus-row':
       focusRow(rowId);
       break;
@@ -4066,7 +3937,7 @@ function updateKeyChain(key) {
 }
 
 function isInteractiveTarget(target) {
-  return target instanceof Element && Boolean(target.closest('input, textarea, select, button'));
+  return target instanceof Element && Boolean(target.closest('a[href], input, textarea, select, button'));
 }
 
 function isBranchMoveShortcut(event, key) {
@@ -4113,6 +3984,14 @@ function moveFromEdit(step, extend = false) {
 
 function onKeyDown(event) {
   if (event.defaultPrevented || state.auth.pending) return;
+  if (state.menuRow && event.key === 'Escape') {
+    event.preventDefault();
+    const id = state.menuRow;
+    state.menuRow = null;
+    renderRows();
+    Array.from(dom.list.children).find(child => child.dataset.id === id)?.querySelector('.actions-btn')?.focus();
+    return;
+  }
   if (!isAuthenticated() && !isPublicMode()) return;
   if (hasPublicViewError()) return;
 

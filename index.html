@@ -11,12 +11,23 @@
 </head>
 <body>
   <nav aria-label="Demo" class="demo-nav">
-    <strong>Outliner</strong>
-    <span>Double-click a row to edit. Press Tab to indent. Reload to reset this example.</span>
-    <a href="conflict.html">Try a conflict</a>
-    <a href="https://github.com/glasgowm148/Outliner">GitHub ↗</a>
+    <div class="demo-primary">
+      <strong><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#f7eee0"/><path d="M7 7h14M12 14h9M12 21h9M7 12v9" stroke="#205844" stroke-width="2" stroke-linecap="round"/></svg> Outliner</strong>
+      <span class="demo-label">Try the editor</span>
+      <a href="conflict.html">Try a conflict</a>
+      <a href="https://github.com/glasgowm148/Outliner">GitHub ↗</a>
+    </div>
+    <div class="demo-help">
+      <span>Double-click a row or choose <b>Edit</b> in its menu. Select a row and press <kbd>Tab</kbd> to indent.</span>
+      <span>Edits reset on reload.</span>
+    </div>
   </nav>
   <main class="app">
+    <div id="saveNotice" class="save-notice" hidden>
+      <span id="saveNoticeText" role="status"></span>
+      <button id="retrySave" type="button" hidden>Retry save</button>
+      <button id="refreshList" type="button" hidden>Reload lists</button>
+    </div>
     <div class="topbar">
       <div class="search-stack">
         <div class="search-row">
@@ -138,7 +149,7 @@
 
     <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumbs"></nav>
 
-    <section id="list" class="list" aria-label="Rows"></section>
+    <section id="list" role="list" class="list" aria-label="Rows"></section>
   </main>
 
   <div id="authScreen" class="auth-screen" hidden>
@@ -148,6 +159,11 @@
         <h1 id="authTitle" class="auth-title">Sign in to Outliner</h1>
         <p id="authBody" class="auth-body">Use an email and password so each person gets their own lists.</p>
         <div id="authStatusMessage" class="auth-status-message" hidden></div>
+        <div id="recovery" class="auth-form" hidden>
+          <button id="retryLoad" type="button" class="modal-btn modal-btn-primary">Try again</button>
+          <button id="downloadDraft" type="button" class="modal-btn modal-btn-secondary">Download local copy</button>
+          <button id="discardDraft" type="button" class="modal-btn modal-btn-secondary">Discard draft and reload…</button>
+        </div>
         <form id="authForm" class="auth-form">
           <label class="auth-field">
             <span class="auth-label">Email</span>
@@ -419,7 +435,7 @@
       </div>
       <h2 id="conflictModalTitle" class="modal-title">Resolve row conflict</h2>
       <p id="conflictModalBody" class="modal-body">This row was changed elsewhere before your save reached the server.</p>
-      <div id="conflictStatus" class="settings-status" hidden></div>
+      <div id="conflictStatus" role="alert" class="settings-status" hidden></div>
       <div class="conflict-columns">
         <section class="conflict-column">
           <h3 class="share-section-title">Your version</h3>

@@ -98,20 +98,36 @@ function readBootstrapDbForKey(key) {
   }
 }
 
-export function loadBootstrapDb(userId = 'guest') {
-  // Keep a per-user bootstrap cache so the UI can paint immediately before the
-  // authenticated SQLite snapshot finishes hydrating.
-  const scopedDb = readBootstrapDbForKey(bootstrapDbKey(userId));
-  if (scopedDb) return scopedDb;
-
-  return readLegacyBootstrapDb(userId)?.db || createDefaultDb();
+function hasLists(value) {
+  return Array.isArray(value?.lists) && value.lists.length > 0
+    && value.lists.every(list => typeof list?.id === 'string' && Array.isArray(list.rows));
 }
 
-export function writeBootstrapDb(db, userId = 'guest') {
+export function readBootstrapState(userId = 'guest') {
+  const cached = readBootstrapDbForKey(bootstrapDbKey(userId)) || readLegacyBootstrapDb(userId)?.db;
+  const pending = cached?.format === 'outliner-pending-v1';
+  const db = pending ? cached.db : cached;
+  return {
+    db: hasLists(db) ? db : null,
+    base: pending && hasLists(cached.base) ? cached.base : null,
+    pending: pending || isBootstrapDbDirty(userId)
+  };
+}
+
+export function loadBootstrapDb(userId = 'guest') {
+  return readBootstrapState(userId).db || createDefaultDb();
+}
+
+// A draft and the version it was edited against must survive or fail together.
+// Old dirty flags are handled separately because they have no safe merge base.
+export function writeBootstrapDb(db, userId = 'guest', base = null) {
+  const value = base ? { format: 'outliner-pending-v1', base, db } : db;
   try {
-    localStorage.setItem(bootstrapDbKey(userId), JSON.stringify(db));
+    localStorage.setItem(bootstrapDbKey(userId), JSON.stringify(value));
+    localStorage.removeItem(bootstrapDirtyKey(userId));
+    return true;
   } catch {
-    // ignore bootstrap cache failures
+    return false;
   }
 }
 
@@ -223,7 +239,9 @@ export async function readStoredDb() {
   }
 
   const payload = await response.json();
-  return payload?.db || null;
+  if (payload?.db === null) return null;
+  if (!hasLists(payload?.db)) throw new Error('Invalid list response. Try loading again.');
+  return normalizeDbObject(payload.db);
 }
 
 export async function readAuthSession() {
@@ -302,14 +320,15 @@ export async function writeStoredDb(db, options = {}) {
     throw error;
   }
 
-  return body?.db || null;
+  if (!hasLists(body?.db)) throw new Error('The server did not confirm the save.');
+  return body.db;
 }
 
 function normalizeDbForDiff(db) {
   if (!db || !Array.isArray(db.lists)) {
     return { currentId: '', lists: [] };
   }
-  return normalizeDbObject(cloneDb(db));
+  return normalizeDbObject(db);
 }
 
 function comparableRow(row) {
@@ -351,6 +370,7 @@ export function buildDbOperations(previousDb, nextDb) {
   const nextListsById = new Map(next.lists.map((list) => [list.id, list]));
   const previousOwnedIds = previous.lists.filter((list) => list.isOwner !== false).map((list) => list.id);
   const nextOwnedIds = next.lists.filter((list) => list.isOwner !== false).map((list) => list.id);
+  const previousOwnedPositions = new Map(previousOwnedIds.map((id, index) => [id, index]));
   const nextOwnedPositions = new Map(nextOwnedIds.map((id, index) => [id, index]));
 
   next.lists.forEach((list) => {
@@ -385,7 +405,7 @@ export function buildDbOperations(previousDb, nextDb) {
     const nextName = normalizeListName(list.name);
     const previousName = normalizeListName(previousList.name);
     const nextPosition = list.isOwner === false ? null : (nextOwnedPositions.get(list.id) ?? 0);
-    const previousPosition = previousList.isOwner === false ? null : previousOwnedIds.indexOf(list.id);
+    const previousPosition = previousList.isOwner === false ? null : previousOwnedPositions.get(list.id);
 
     if (
       nextName !== previousName
@@ -451,6 +471,30 @@ export function buildDbOperations(previousDb, nextDb) {
   };
 }
 
+// A server can commit a transaction even if the response never arrives.
+// On retry, skip the write only when every requested effect is already there.
+// Ignore unrelated changes made by other editors since the original request.
+export function changesAlreadySaved(saved, changeSet) {
+  if (!saved || saved.currentId !== changeSet.currentId) return false;
+  const lists = new Map();
+  for (const [position, list] of saved.lists.entries()) {
+    const rows = new Map(list.rows.map((row, i) => [row.id, { row, position: i }]));
+    lists.set(list.id, { name: list.name, position, rows });
+  }
+  return changeSet.operations.every(op => {
+    const list = lists.get(operationListId(op));
+    if (op.type === 'list-delete') return !list;
+    if (!list) return false;
+    if (op.type === 'list-create' || op.type === 'list-update') {
+      const target = op.list ?? op;
+      return list.name === target.name && (target.position == null || list.position === target.position);
+    }
+    if (op.type === 'row-delete') return !list.rows.has(op.rowId);
+    const match = list.rows.get(op.row?.id);
+    return match?.position === op.position && sameRow(match?.row, op.row);
+  });
+}
+
 function operationListId(operation) {
   return operation?.type === 'list-create'
     ? operation.list?.id
@@ -476,10 +520,10 @@ export function changeSetTouchesCollaborativeList(previousDb, nextDb, changeSet)
 
 export async function writeStoredDbOps(previousDb, nextDb, options = {}) {
   const { keepalive = false } = options;
-  const payload = buildDbOperations(previousDb, nextDb);
+  const payload = options.changeSet ?? buildDbOperations(previousDb, nextDb);
 
   if (
-    payload.currentId === normalizeDbForDiff(previousDb).currentId
+    payload.currentId === previousDb?.currentId
     && payload.operations.length === 0
   ) {
     return normalizeDbForDiff(previousDb);
@@ -501,7 +545,8 @@ export async function writeStoredDbOps(previousDb, nextDb, options = {}) {
     throw error;
   }
 
-  return body?.db || normalizeDbForDiff(nextDb);
+  if (!hasLists(body?.db)) throw new Error('The server did not confirm the save.');
+  return body.db;
 }
 
 export async function shareListWithEmail(listId, email, role = 'editor') {
